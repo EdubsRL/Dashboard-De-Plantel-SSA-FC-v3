@@ -17,11 +17,18 @@ export function AuthProvider({ children }) {
   })
   const [loadingAccess, setLoadingAccess] = useState(false)
   const [accessError, setAccessError] = useState(null)
+  // Link de convite/recuperação: a pessoa entra sem senha e precisa definir uma
+  const [recovering, setRecovering] = useState(() => {
+    try { return /type=(recovery|invite)/.test(window.location.hash) } catch { return false }
+  })
 
   useEffect(() => {
     if (!supabase) { setReady(true); return }
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+      setSession(s)
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -68,6 +75,19 @@ export function AuthProvider({ children }) {
     if (error) throw new Error(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : friendlyError(error))
   }, [])
 
+  // Convidado que nunca definiu senha (entrou só pelo link do e-mail)
+  const u = session?.user
+  const needsPassword = Boolean(u) && !isDemoMode && (recovering || (Boolean(u.invited_at) && !u.user_metadata?.password_set))
+
+  const setPassword = useCallback(async (password) => {
+    const { error } = await supabase.auth.updateUser({ password, data: { password_set: true } })
+    if (error) throw new Error(friendlyError(error))
+    setRecovering(false)
+    try { if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search) } catch { /* ignore */ }
+    const { data } = await supabase.auth.getSession()
+    setSession(data.session)
+  }, [])
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
     setMemberships([]); setProfile(null)
@@ -77,8 +97,9 @@ export function AuthProvider({ children }) {
     ready, session, user: session?.user || null, profile, memberships, clubs, club, clubId, roles,
     playerId: athleteMembership?.player_id || null, isAthleteOnly, isDemo: isDemoMode,
     loadingAccess, accessError, can, matrix, selectClub, signIn, signOut, reloadAccess: loadAccess,
+    needsPassword, setPassword,
     signInDemo: (role) => supabase.auth.signInDemo?.(role),
-  }), [ready, session, profile, memberships, clubs, club, clubId, roles.join(','), athleteMembership?.player_id, isAthleteOnly, loadingAccess, accessError, can, matrix, selectClub, signIn, signOut, loadAccess]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [ready, session, profile, memberships, clubs, club, clubId, roles.join(','), athleteMembership?.player_id, isAthleteOnly, loadingAccess, accessError, can, matrix, selectClub, signIn, signOut, loadAccess, needsPassword, setPassword]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
