@@ -31,7 +31,7 @@ export default function Login() {
     setBusy(true); setError(null)
     try {
       if (forgot) {
-        const { error: err } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/` })
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
         if (err) throw err
         notify.success('Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')
         setForgot(false)
@@ -145,6 +145,40 @@ export function NoAccess() {
           <button type="button" className="btn-secondary" onClick={bootstrap} disabled={busy}>Sou o primeiro usuário — configurar como administrador</button>
           <button type="button" className="btn-ghost" onClick={signOut}>Sair</button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+export function SetPassword() {
+  const { setPassword, signOut, user } = useAuth()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const submit = async (e) => {
+    e.preventDefault()
+    if (pw.length < 8) { setError('Use pelo menos 8 caracteres.'); return }
+    if (pw !== pw2) { setError('As senhas não conferem.'); return }
+    setBusy(true); setError(null)
+    try { await setPassword(pw); notify.success('Senha definida. Use-a nos próximos acessos.') } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="auth-panel min-h-screen">
+      <div className="auth-box sq-card p-6">
+        <h2 className="text-xl font-bold mb-1">Defina sua senha</h2>
+        <p className="text-sm text-gray-400 mb-5">Você entrou pelo link do e-mail como <b>{user?.email}</b>. Crie uma senha para os próximos acessos.</p>
+        <form onSubmit={submit} className="space-y-3">
+          <label className="sq-field"><span>Nova senha</span>
+            <input type="password" autoComplete="new-password" required minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} />
+          </label>
+          <label className="sq-field"><span>Confirmar senha</span>
+            <input type="password" autoComplete="new-password" required minLength={8} value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          </label>
+          {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? 'Salvando...' : 'Salvar senha'}</button>
+        </form>
+        <button type="button" className="btn-ghost mt-2 w-full" onClick={signOut}>Sair</button>
       </div>
     </div>
   )
