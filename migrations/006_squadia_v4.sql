@@ -831,7 +831,7 @@ declare v_club uuid := coalesce(p_club, (select id from public.clubs order by cr
 begin
   if auth.uid() is null then raise exception 'Faça login'; end if;
   if v_club is null then raise exception 'Nenhum clube cadastrado'; end if;
-  if exists (select 1 from public.memberships where club_id = v_club and user_id = auth.uid() and role = 'admin') then
+  if exists (select 1 from public.memberships where club_id = v_club and user_id = auth.uid() and role = 'admin' and active) then
     return true;
   end if;
   -- Até 2 administradores podem se autoconfigurar (ex.: dono do sistema + clube).
@@ -844,6 +844,20 @@ begin
   on conflict (user_id, club_id, role) do update set active = true;
   return true;
 end $$;
+
+-- Impede que um admin suspenda/rebaixe a si mesmo (evita ficar trancado fora do sistema)
+create or replace function public.memberships_self_guard()
+returns trigger language plpgsql as $$
+begin
+  if old.user_id = auth.uid() and old.role = 'admin' and old.active
+     and (not new.active or new.role <> 'admin') then
+    raise exception 'Você não pode suspender o seu próprio acesso de administrador.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists memberships_self_guard on public.memberships;
+create trigger memberships_self_guard before update on public.memberships
+  for each row execute function public.memberships_self_guard();
 
 -- ---------------------------------------------------------------------
 -- 15. ROW LEVEL SECURITY
