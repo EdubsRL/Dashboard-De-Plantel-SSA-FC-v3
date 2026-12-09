@@ -6,7 +6,7 @@ import { useAuth } from './context/AuthContext'
 import { PlantelsProvider } from './context/PlantelsContext'
 import { PlayersProvider } from './context/PlayersContext'
 import { LineupsProvider } from './context/LineupsContext'
-import Login, { NoAccess } from './pages/Login'
+import Login, { NoAccess, SetPassword } from './pages/Login'
 import { Empty } from './components/ui'
 import { Lock } from 'lucide-react'
 
@@ -54,11 +54,12 @@ function Guard({ module, children }) {
 }
 
 export default function App() {
-  const { ready, session, memberships, loadingAccess, isAthleteOnly } = useAuth()
+  const { ready, session, memberships, loadingAccess, isAthleteOnly, needsPassword } = useAuth()
   usePrefetchPages(Boolean(session) && !isAthleteOnly)
 
   if (!ready || (session && loadingAccess && !memberships.length)) return <div className="p-8"><PageLoader /></div>
   if (!session) return <Login />
+  if (needsPassword) return <SetPassword />
   if (!memberships.length) return <NoAccess />
 
   if (isAthleteOnly) {
