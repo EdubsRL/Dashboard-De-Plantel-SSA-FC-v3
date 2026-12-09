@@ -1,0 +1,121 @@
+{
+  "name": "Squadia — sincronização de scouting",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d90c2a00-d688-4a03-b75a-a66686969bd1",
+      "name": "Todo dia 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assina a chamada para o Squadia (HMAC-SHA256 + timestamp).\n// Requer no n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto e as variáveis SQUADIA_*.\nconst crypto = require('crypto');\nconst payload = { action: 'scouting_sync', club_id: $env.SQUADIA_CLUB_ID, season: new Date().getFullYear() };\nconst body = JSON.stringify(payload);\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst sig = crypto.createHmac('sha256', $env.SQUADIA_N8N_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { body, ts, sig } }];"
+      },
+      "id": "76848be0-7252-40c1-b020-dbaaa20e1839",
+      "name": "Assinar: sincronizar scouting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SQUADIA_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Squadia-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Squadia-Signature",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "517815ca-0154-4100-ad10-f175605e35e5",
+      "name": "Sincronizar API-Football",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Scouting noturno\nAtualiza estatísticas de séries inferiores via Edge Function (chave da API-Football fica no Supabase).\nPlano grátis: 100 req/dia — ajuste SCOUT_MAX_PAGES e SCOUT_LEAGUE_IDS.\n\nVariáveis de ambiente no n8n:\n- SQUADIA_GATEWAY_URL = https://<projeto>.supabase.co/functions/v1/n8n-gateway\n- SQUADIA_N8N_SECRET = mesmo valor do secret N8N_SIGNING_SECRET (mín. 32 caracteres)\n- SQUADIA_CLUB_ID = id do clube\n- NODE_FUNCTION_ALLOW_BUILTIN=crypto\n- N8N_BLOCK_ENV_ACCESS_IN_NODE=false\n",
+        "height": 220,
+        "width": 520
+      },
+      "id": "53990c6f-0918-46cf-af7f-af96dbf538ed",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Todo dia 03:00": {
+      "main": [
+        [
+          {
+            "node": "Assinar: sincronizar scouting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar: sincronizar scouting": {
+      "main": [
+        [
+          {
+            "node": "Sincronizar API-Football",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia"
+  },
+  "pinData": {},
+  "active": false
+}

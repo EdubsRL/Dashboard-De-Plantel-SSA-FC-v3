@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { POSITIONS, FEET, RATINGS, STATUSES } from '../../constants/positions'
 import { uploadPlayerPhoto } from '../../utils/storage'
+import { useAuth } from '../../context/AuthContext'
 import Avatar from '../common/Avatar'
 import { Link2, Trash2, Upload, CheckCircle2 } from 'lucide-react'
 
@@ -46,6 +47,7 @@ const empty = {
 }
 
 export default function PlayerForm({ initial, onSubmit, onCancel }) {
+  const { clubId } = useAuth()
   const [form, setForm] = useState(empty)
   const [saving, setSaving] = useState(false)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -86,7 +88,7 @@ export default function PlayerForm({ initial, onSubmit, onCancel }) {
     setUploadingPhoto(true)
     try {
       const idForPath = initial?.id || `temp-${Date.now()}`
-      const url = await uploadPlayerPhoto(file, idForPath)
+      const url = await uploadPlayerPhoto(file, idForPath, clubId)
       setForm((f) => ({ ...f, photo_url: url }))
     } catch (error) {
       setErr(error.message || 'Erro ao enviar a foto.')

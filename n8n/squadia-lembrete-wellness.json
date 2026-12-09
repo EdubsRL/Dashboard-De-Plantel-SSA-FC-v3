@@ -1,0 +1,190 @@
+{
+  "name": "Squadia — lembrete do questionário pré-treino",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "3ccf4d57-5545-4e61-8714-87d987cbf2b8",
+      "name": "Seg a sáb 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assina a chamada para o Squadia (HMAC-SHA256 + timestamp).\n// Requer no n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto e as variáveis SQUADIA_*.\nconst crypto = require('crypto');\nconst payload = { action: 'wellness_missing', club_id: $env.SQUADIA_CLUB_ID };\nconst body = JSON.stringify(payload);\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst sig = crypto.createHmac('sha256', $env.SQUADIA_N8N_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { body, ts, sig } }];"
+      },
+      "id": "f5fc1565-a63e-4d11-b719-fc78aee99bc1",
+      "name": "Assinar: quem não respondeu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SQUADIA_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Squadia-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Squadia-Signature",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "d9d05a99-11ca-4159-8f8a-7f0a8c988435",
+      "name": "Buscar atletas pendentes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($json.players || []).map(p => ({ json: { phone: p.phone.replace(/\\D/g, ''), template: 'squadia_lembrete_wellness', params: [p.name] } }));"
+      },
+      "id": "defdcd20-fdec-42b5-8420-db2eb5282be2",
+      "name": "Montar lembretes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v20.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.phone, type: 'template', template: { name: $json.template, language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: $json.params.map(t => ({ type: 'text', text: t })) }] } }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "6814b577-1ca3-412b-8ade-f54245a411a0",
+      "name": "Enviar lembrete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WhatsApp Cloud API (Bearer)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Lembrete de wellness\nAvisa por WhatsApp os atletas que ainda não responderam 'Como você está hoje?'.\nAtletas menores: use o telefone autorizado pelo responsável (consentimento LGPD).\n\nVariáveis de ambiente no n8n:\n- SQUADIA_GATEWAY_URL = https://<projeto>.supabase.co/functions/v1/n8n-gateway\n- SQUADIA_N8N_SECRET = mesmo valor do secret N8N_SIGNING_SECRET (mín. 32 caracteres)\n- SQUADIA_CLUB_ID = id do clube\n- NODE_FUNCTION_ALLOW_BUILTIN=crypto\n- N8N_BLOCK_ENV_ACCESS_IN_NODE=false\n",
+        "height": 220,
+        "width": 520
+      },
+      "id": "2479246b-4de5-49e9-acbf-df37a164bade",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Seg a sáb 07:00": {
+      "main": [
+        [
+          {
+            "node": "Assinar: quem não respondeu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar: quem não respondeu": {
+      "main": [
+        [
+          {
+            "node": "Buscar atletas pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar atletas pendentes": {
+      "main": [
+        [
+          {
+            "node": "Montar lembretes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar lembretes": {
+      "main": [
+        [
+          {
+            "node": "Enviar lembrete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia"
+  },
+  "pinData": {},
+  "active": false
+}

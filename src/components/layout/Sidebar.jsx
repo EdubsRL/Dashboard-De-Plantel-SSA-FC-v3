@@ -1,408 +1,128 @@
 import { NavLink } from 'react-router-dom'
-import {
-  LayoutDashboard,
-  Users,
-  LayoutGrid,
-  Layers,
-  FileText,
-  Menu,
-  X,
-  Plus,
-  Pencil,
-  Settings,
-} from 'lucide-react'
-import { useState } from 'react'
-
+import { Menu, X, Plus, Pencil, LogOut } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { usePlantels } from '../../context/PlantelsContext'
+import { useAuth } from '../../context/AuthContext'
+import { NAV, ROLES } from '../../lib/permissions'
+import { supabase } from '../../lib/supabase'
+import { PlayerAvatar } from '../ui'
 import CreatePlantelModal from '../plantel/CreatePlantelModal'
 
-const links = [
-  {
-    to: '/',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
-  },
-  {
-    to: '/plantel',
-    label: 'Plantel',
-    icon: Users,
-  },
-  {
-    to: '/escalacao',
-    label: 'Escalação',
-    icon: LayoutGrid,
-  },
-  {
-    to: '/profundidade',
-    label: 'Profundidade',
-    icon: Layers,
-  },
-  {
-    to: '/relatorios',
-    label: 'Relatórios',
-    icon: FileText,
-  },
-]
+function useOpenAlerts(clubId) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!clubId) return
+    let alive = true
+    const load = async () => {
+      const { count: c } = await supabase.from('alerts').select('id', { count: 'exact', head: true })
+        .eq('club_id', clubId).is('resolved_at', null)
+      if (alive) setCount(c || 0)
+    }
+    load()
+    const t = setInterval(load, 60000)
+    window.addEventListener('squadia:alerts-changed', load)
+    return () => { alive = false; clearInterval(t); window.removeEventListener('squadia:alerts-changed', load) }
+  }, [clubId])
+  return count
+}
 
-function SidebarContent({
-  onNavigate,
-  onCreate,
-  onManage,
-}) {
-  const {
-    plantels,
-    selectedPlantel,
-    setSelectedPlantel,
-  } = usePlantels()
+function SidebarContent({ onNavigate, onCreate, onManage }) {
+  const { plantels, selectedPlantel, setSelectedPlantel } = usePlantels()
+  const { can, profile, roles, club, clubs, memberships, selectClub, clubId, signOut, isDemo } = useAuth()
+  const alerts = useOpenAlerts(clubId)
+  const myClubs = clubs.filter((c) => memberships.some((m) => m.club_id === c.id))
 
-  const handleSelectPlantel = (event) => {
-    const plantelId =
-      event.target.value
-
-    const plantel =
-      plantels.find(
-        (item) =>
-          item.id === plantelId
-      ) || null
-
-    setSelectedPlantel(plantel)
-  }
+  const items = NAV.filter((n, i) => {
+    if (n.section) {
+      // mostra o título só se a seção tiver algum item visível
+      const next = NAV.slice(i + 1)
+      const end = next.findIndex((x) => x.section)
+      return (end === -1 ? next : next.slice(0, end)).some((x) => can(x.module))
+    }
+    return can(n.module)
+  })
 
   return (
     <div className="flex h-full flex-col">
-
-      {/* =====================================================
-          MARCA
-      ===================================================== */}
-
       <div className="brand-block">
-        <img
-          src="/ssa-fc-logo.png"
-          alt="SSA FC"
-          className="brand-logo"
-        />
-
-        <div>
-          <h1>
-            Dashboard de Plantel
-          </h1>
-
-          <p>
-            Coordenação Técnica
-          </p>
+        <img src={club?.logo_url || '/ssa-fc-logo.webp'} alt="" width="40" height="40" decoding="async" className="brand-logo" style={{ width: 40, height: 40 }} />
+        <div className="min-w-0">
+          <h1>Squadia</h1>
+          <p className="truncate">{club?.name || 'Clube'}</p>
         </div>
       </div>
 
-      {/* =====================================================
-          SELETOR DE PLANTEL
-      ===================================================== */}
+      {isDemo && <div className="demo-ribbon">Modo demonstração · dados fictícios</div>}
 
       <div className="plantel-selector">
-
-        <div className="flex items-center justify-between gap-2">
-
-          <p>
-            Plantel atual
-          </p>
-
-          {selectedPlantel && (
-            <button
-              type="button"
-              onClick={() =>
-                onManage(
-                  selectedPlantel
-                )
-              }
-              className="
-                w-8 h-8
-                flex items-center justify-center
-                rounded-lg
-                text-gray-400
-                hover:text-white
-                hover:bg-graphite-700
-                transition
-              "
-              title="Gerenciar plantel"
-              aria-label="Gerenciar plantel"
-            >
-              <Settings
-                size={16}
-              />
-            </button>
-          )}
-
-        </div>
-
-        <div className="flex gap-2 mt-2">
-
-          <select
-            value={
-              selectedPlantel?.id ||
-              ''
-            }
-            onChange={
-              handleSelectPlantel
-            }
-            aria-label="Selecionar plantel"
-            className="min-w-0 flex-1"
-          >
-            {!plantels.length && (
-              <option value="">
-                Nenhum plantel
-              </option>
-            )}
-
-            {plantels.map(
-              (plantel) => (
-                <option
-                  key={plantel.id}
-                  value={plantel.id}
-                >
-                  {plantel.name}
-                </option>
-              )
-            )}
+        {myClubs.length > 1 && (
+          <select value={clubId || ''} onChange={(e) => selectClub(e.target.value)} aria-label="Clube" className="mb-2">
+            {myClubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-
-          {selectedPlantel && (
-            <button
-              type="button"
-              onClick={() =>
-                onManage(
-                  selectedPlantel
-                )
-              }
-              className="
-                shrink-0
-                px-3
-                rounded-lg
-                border border-graphite-700
-                bg-graphite-900
-                text-gray-300
-                hover:bg-graphite-700
-                hover:text-white
-                transition
-              "
-              title="Editar plantel"
-              aria-label="Editar plantel"
-            >
-              <Pencil
-                size={16}
-              />
+        )}
+        <p>Categoria</p>
+        <div className="flex gap-2">
+          <select value={selectedPlantel?.id || ''} onChange={(e) => setSelectedPlantel(plantels.find((p) => p.id === e.target.value) || null)} aria-label="Selecionar plantel" className="min-w-0 flex-1">
+            {!plantels.length && <option value="">Nenhum plantel</option>}
+            {plantels.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          {selectedPlantel && can('gestao', true) && (
+            <button type="button" onClick={() => onManage(selectedPlantel)} className="icon-btn border border-graphite-700" title="Editar plantel" aria-label="Editar plantel">
+              <Pencil size={15} />
             </button>
           )}
-
         </div>
-
-        {selectedPlantel && (
-          <p className="text-[10px] text-gray-500 mt-2">
-            {selectedPlantel.category}
-            {' · '}
-            {selectedPlantel.season}
-          </p>
-        )}
-
       </div>
-
-      {/* =====================================================
-          NAVEGAÇÃO
-      ===================================================== */}
 
       <nav className="sidebar-nav">
-
-        {links.map(
-          ({
-            to,
-            label,
-            icon: Icon,
-          }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              onClick={
-                onNavigate
-              }
-              className={({
-                isActive,
-              }) =>
-                `sidebar-link ${
-                  isActive
-                    ? 'active'
-                    : ''
-                }`
-              }
-            >
-              <Icon size={18} />
-
-              <span>
-                {label}
-              </span>
+        {items.map((n) => n.section
+          ? <div key={n.section} className="sidebar-section">{n.section}</div>
+          : (
+            <NavLink key={n.to} to={n.to} end={n.end} onClick={onNavigate} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
+              <n.icon size={17} />
+              <span>{n.label}</span>
+              {n.badge === 'alerts' && alerts > 0 && <span className="nav-badge">{alerts > 99 ? '99+' : alerts}</span>}
             </NavLink>
-          )
+          ))}
+        {can('gestao', true) && (
+          <button type="button" onClick={onCreate} className="sidebar-create"><Plus size={17} /><span>Nova categoria</span></button>
         )}
-
-        {/* NOVO PLANTEL */}
-
-        <button
-          type="button"
-          onClick={onCreate}
-          className="sidebar-create"
-        >
-          <Plus size={18} />
-
-          <span>
-            Criar novo plantel
-          </span>
-        </button>
-
       </nav>
 
-      {/* =====================================================
-          RODAPÉ
-      ===================================================== */}
-
-      <div className="sidebar-footer">
-
-        <span className="status-dot" />
-
-        <div>
-          <strong>
-            Sistema online
-          </strong>
-
-          <small>
-            Acesso sem login
-          </small>
+      <div className="user-card">
+        <PlayerAvatar name={profile?.full_name || profile?.email || ''} size={34} />
+        <div className="min-w-0 flex-1">
+          <b className="truncate">{profile?.full_name || profile?.email}</b>
+          <small className="truncate">{roles.map((r) => ROLES[r]).join(' · ')}</small>
         </div>
-
+        <button type="button" className="icon-btn" onClick={signOut} title="Sair" aria-label="Sair"><LogOut size={16} /></button>
       </div>
-
     </div>
   )
 }
 
 export default function Sidebar() {
-  const [open, setOpen] =
-    useState(false)
+  const [open, setOpen] = useState(false)
+  const [plantelModal, setPlantelModal] = useState(null)
 
-  const [
-    plantelModal,
-    setPlantelModal,
-  ] = useState(null)
-
-  const openCreate = () => {
-    setPlantelModal('create')
-    setOpen(false)
-  }
-
-  const openManage = (
-    plantel
-  ) => {
-    if (!plantel?.id) {
-      return
-    }
-
-    setPlantelModal(plantel)
-    setOpen(false)
-  }
-
-  const closeModal = () => {
-    setPlantelModal(null)
-  }
+  const openCreate = () => { setPlantelModal('create'); setOpen(false) }
+  const openManage = (p) => { if (p?.id) { setPlantelModal(p); setOpen(false) } }
 
   return (
     <>
-      {/* =====================================================
-          MODAL DE PLANTEL
-      ===================================================== */}
-
-      {plantelModal && (
-        <CreatePlantelModal
-          initialPlantel={
-            plantelModal === 'create'
-              ? null
-              : plantelModal
-          }
-          onClose={
-            closeModal
-          }
-        />
-      )}
-
-      {/* =====================================================
-          BOTÃO MENU MOBILE
-      ===================================================== */}
-
-      <button
-        type="button"
-        className="mobile-menu-button"
-        onClick={() =>
-          setOpen(
-            (value) => !value
-          )
-        }
-        aria-label={
-          open
-            ? 'Fechar menu'
-            : 'Abrir menu'
-        }
-      >
-        {open ? (
-          <X size={20} />
-        ) : (
-          <Menu size={20} />
-        )}
+      {plantelModal && <CreatePlantelModal initialPlantel={plantelModal === 'create' ? null : plantelModal} onClose={() => setPlantelModal(null)} />}
+      <button type="button" className="mobile-menu-button" onClick={() => setOpen((v) => !v)} aria-label={open ? 'Fechar menu' : 'Abrir menu'}>
+        {open ? <X size={20} /> : <Menu size={20} />}
       </button>
-
-      {/* =====================================================
-          SIDEBAR MOBILE
-      ===================================================== */}
-
       {open && (
-        <div
-          className="mobile-sidebar-overlay"
-          onClick={() =>
-            setOpen(false)
-          }
-        >
-          <aside
-            className="mobile-sidebar"
-            onClick={(event) =>
-              event.stopPropagation()
-            }
-          >
-            <SidebarContent
-              onNavigate={() =>
-                setOpen(false)
-              }
-              onCreate={
-                openCreate
-              }
-              onManage={
-                openManage
-              }
-            />
+        <div className="mobile-sidebar-overlay" onClick={() => setOpen(false)}>
+          <aside className="mobile-sidebar" onClick={(e) => e.stopPropagation()}>
+            <SidebarContent onNavigate={() => setOpen(false)} onCreate={openCreate} onManage={openManage} />
           </aside>
         </div>
       )}
-
-      {/* =====================================================
-          SIDEBAR DESKTOP
-      ===================================================== */}
-
       <aside className="desktop-sidebar">
-
-        <SidebarContent
-          onNavigate={() => {}}
-          onCreate={
-            openCreate
-          }
-          onManage={
-            openManage
-          }
-        />
-
+        <SidebarContent onNavigate={() => {}} onCreate={openCreate} onManage={openManage} />
       </aside>
     </>
   )

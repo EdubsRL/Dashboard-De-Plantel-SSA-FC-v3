@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { WifiOff, RefreshCw, DatabaseZap } from 'lucide-react'
 import { usePlantels } from '../../context/PlantelsContext'
 import { usePlayers } from '../../context/PlayersContext'
-import { supabaseConfigError } from '../../lib/supabase'
+import { isDemoMode, supabaseConfigError as rawConfigError } from '../../lib/supabase'
+
+const supabaseConfigError = isDemoMode ? null : rawConfigError
 
 /**
  * Faixa exibida no topo quando o app não consegue falar com o banco,

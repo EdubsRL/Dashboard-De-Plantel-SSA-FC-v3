@@ -8,7 +8,7 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
  * Faz upload da foto de um atleta para o Supabase Storage e retorna a URL pública.
  * Lança um erro com mensagem amigável se o arquivo for inválido ou o upload falhar.
  */
-export async function uploadPlayerPhoto(file, playerId) {
+export async function uploadPlayerPhoto(file, playerId, clubId) {
   if (!file) return null
 
   if (!ALLOWED_TYPES.includes(file.type)) {
@@ -19,7 +19,7 @@ export async function uploadPlayerPhoto(file, playerId) {
   }
 
   const ext = file.name.split('.').pop()
-  const path = `${playerId}/${Date.now()}.${ext}`
+  const path = `${clubId}/${playerId}/${Date.now()}.${ext}`
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
