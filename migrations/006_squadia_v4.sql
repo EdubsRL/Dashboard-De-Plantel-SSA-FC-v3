@@ -830,10 +830,18 @@ returns boolean language plpgsql security definer set search_path = public as $$
 declare v_club uuid := coalesce(p_club, (select id from public.clubs order by created_at limit 1));
 begin
   if auth.uid() is null then raise exception 'Faça login'; end if;
-  if exists (select 1 from public.memberships where club_id = v_club) then
-    raise exception 'Este clube já possui administrador. Peça um convite.';
+  if v_club is null then raise exception 'Nenhum clube cadastrado'; end if;
+  if exists (select 1 from public.memberships where club_id = v_club and user_id = auth.uid() and role = 'admin') then
+    return true;
   end if;
-  insert into public.memberships (user_id, club_id, role) values (auth.uid(), v_club, 'admin');
+  -- Até 2 administradores podem se autoconfigurar (ex.: dono do sistema + clube).
+  -- A partir daí, novos acessos só por convite de um admin.
+  if (select count(distinct user_id) from public.memberships
+       where club_id = v_club and role = 'admin' and active) >= 2 then
+    raise exception 'Este clube já possui 2 administradores. Peça um convite.';
+  end if;
+  insert into public.memberships (user_id, club_id, role) values (auth.uid(), v_club, 'admin')
+  on conflict (user_id, club_id, role) do update set active = true;
   return true;
 end $$;
 
