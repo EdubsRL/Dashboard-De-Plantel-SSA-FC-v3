@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     else {
       const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
         data: { full_name: String(body.full_name ?? '').slice(0, 120) },
-        redirectTo: Deno.env.get('APP_URL') ?? undefined,
+        redirectTo: Deno.env.get('APP_URL') || 'https://dashboard-de-plantel-ssa-fc-v3.vercel.app',
       })
       if (error) throw new HttpError(400, error.message)
       userId = data.user.id
