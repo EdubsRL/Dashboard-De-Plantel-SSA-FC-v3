@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase, friendlyError } from '../lib/supabase'
+import { useAuth } from './AuthContext'
 
 const STORAGE_KEY = 'ssafc:selectedPlantelId'
 
@@ -14,6 +15,7 @@ function readSavedId() {
 const PlantelsContext = createContext(null)
 
 export function PlantelsProvider({ children }) {
+  const { clubId } = useAuth()
   const [plantels, setPlantels] = useState([])
   const [selectedPlantel, setSelectedPlantelState] = useState(null)
 
@@ -38,9 +40,11 @@ export function PlantelsProvider({ children }) {
     setError(null)
 
     try {
+      if (!clubId) { setPlantels([]); setLoading(false); return }
       const { data, error: err } = await supabase
         .from('plantels')
         .select('*')
+        .eq('club_id', clubId)
         .order('category')
 
       if (err) {
@@ -63,7 +67,7 @@ export function PlantelsProvider({ children }) {
     }
 
     setLoading(false)
-  }, [setSelectedPlantel])
+  }, [setSelectedPlantel, clubId])
 
   useEffect(() => {
     fetchPlantels()
@@ -72,7 +76,7 @@ export function PlantelsProvider({ children }) {
   const createPlantel = async (payload) => {
     const { data, error: err } = await supabase
       .from('plantels')
-      .insert([payload])
+      .insert([{ ...payload, club_id: clubId }])
       .select()
       .single()
 
@@ -127,9 +131,10 @@ export function PlantelsProvider({ children }) {
     )
   }
 
-  return (
-    <PlantelsContext.Provider
-      value={{
+  // Valor memorizado: evita re-renderizar todas as telas que usam
+  // este contexto quando nada relevante mudou.
+  const value = useMemo(
+    () => ({
         plantels,
         selectedPlantel,
         setSelectedPlantel,
@@ -139,8 +144,14 @@ export function PlantelsProvider({ children }) {
         createPlantel,
         updatePlantel,
         deletePlantel,
-      }}
-    >
+      }),
+    // As funções acima só dependem destes valores.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plantels, selectedPlantel, loading, error, fetchPlantels, setSelectedPlantel]
+  )
+
+  return (
+    <PlantelsContext.Provider value={value}>
       {children}
     </PlantelsContext.Provider>
   )

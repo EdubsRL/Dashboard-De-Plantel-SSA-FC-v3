@@ -1,0 +1,337 @@
+{
+  "name": "Squadia — alertas diários (WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "41193dd1-d805-4b0a-b9a2-9f02a5d73242",
+      "name": "Todo dia 06:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assina a chamada para o Squadia (HMAC-SHA256 + timestamp).\n// Requer no n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto e as variáveis SQUADIA_*.\nconst crypto = require('crypto');\nconst payload = { action: 'generate_alerts', club_id: $env.SQUADIA_CLUB_ID };\nconst body = JSON.stringify(payload);\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst sig = crypto.createHmac('sha256', $env.SQUADIA_N8N_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { body, ts, sig } }];"
+      },
+      "id": "b415ad13-1c20-43c8-b349-b580ed1b5794",
+      "name": "Assinar: gerar alertas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SQUADIA_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Squadia-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Squadia-Signature",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "112ff42f-c1f4-4b51-8f96-8b4176f58cdf",
+      "name": "Gerar alertas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assina a chamada para o Squadia (HMAC-SHA256 + timestamp).\n// Requer no n8n: NODE_FUNCTION_ALLOW_BUILTIN=crypto e as variáveis SQUADIA_*.\nconst crypto = require('crypto');\nconst payload = { action: 'pending_notifications', club_id: $env.SQUADIA_CLUB_ID, severities: ['vermelho'] };\nconst body = JSON.stringify(payload);\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst sig = crypto.createHmac('sha256', $env.SQUADIA_N8N_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { body, ts, sig } }];"
+      },
+      "id": "b5f98dcf-e261-4929-a991-78e194db64b5",
+      "name": "Assinar: pendentes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SQUADIA_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Squadia-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Squadia-Signature",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "02019438-8dc8-4557-888e-c90ac1c2c4f0",
+      "name": "Buscar alertas críticos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cada alerta crítico vai só para os profissionais do departamento (já filtrado no servidor).\nconst out = [];\nfor (const a of $json.alerts || []) {\n  for (const r of a.recipients || []) {\n    out.push({ json: { alert_id: a.id, phone: r.phone.replace(/\\D/g, ''), template: 'squadia_alerta', params: [r.name.split(' ')[0], a.title, a.message] } });\n  }\n}\nreturn out;"
+      },
+      "id": "a0bb59dd-c98e-4eaf-940b-a70bae679481",
+      "name": "Uma mensagem por destinatário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v20.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.phone, type: 'template', template: { name: $json.template, language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: $json.params.map(t => ({ type: 'text', text: t })) }] } }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "cbf80f30-5287-49ba-bf10-d393e1f61d14",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WhatsApp Cloud API (Bearer)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst ids = [...new Set($('Uma mensagem por destinatário').all().map(i => i.json.alert_id))];\nconst body = JSON.stringify({ action: 'mark_notified', club_id: $env.SQUADIA_CLUB_ID, ids });\nconst ts = Math.floor(Date.now() / 1000).toString();\nconst sig = crypto.createHmac('sha256', $env.SQUADIA_N8N_SECRET).update(`${ts}.${body}`).digest('hex');\nreturn [{ json: { body, ts, sig } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "fe2c6e91-dbdc-4c69-802c-e2303a0ae0c4",
+      "name": "Assinar: marcar notificados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SQUADIA_GATEWAY_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Squadia-Timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "X-Squadia-Signature",
+              "value": "={{ $json.sig }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "8b8e2aaa-33ab-469d-99de-57c547c0b05c",
+      "name": "Marcar como notificados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Alertas diários\nGera os alertas do dia e envia os CRÍTICOS por WhatsApp para o profissional responsável.\nTemplate WhatsApp 'squadia_alerta' com 3 variáveis: nome, título, mensagem.\n\nVariáveis de ambiente no n8n:\n- SQUADIA_GATEWAY_URL = https://<projeto>.supabase.co/functions/v1/n8n-gateway\n- SQUADIA_N8N_SECRET = mesmo valor do secret N8N_SIGNING_SECRET (mín. 32 caracteres)\n- SQUADIA_CLUB_ID = id do clube\n- NODE_FUNCTION_ALLOW_BUILTIN=crypto\n- N8N_BLOCK_ENV_ACCESS_IN_NODE=false\n",
+        "height": 220,
+        "width": 520
+      },
+      "id": "5f0ce815-568c-4937-af9d-f3d8d6a4ed76",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Todo dia 06:30": {
+      "main": [
+        [
+          {
+            "node": "Assinar: gerar alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar: gerar alertas": {
+      "main": [
+        [
+          {
+            "node": "Gerar alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar alertas": {
+      "main": [
+        [
+          {
+            "node": "Assinar: pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar: pendentes": {
+      "main": [
+        [
+          {
+            "node": "Buscar alertas críticos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar alertas críticos": {
+      "main": [
+        [
+          {
+            "node": "Uma mensagem por destinatário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma mensagem por destinatário": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Assinar: marcar notificados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar: marcar notificados": {
+      "main": [
+        [
+          {
+            "node": "Marcar como notificados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bahia"
+  },
+  "pinData": {},
+  "active": false
+}

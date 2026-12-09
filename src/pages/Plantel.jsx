@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { notify, confirmDialog } from '../lib/notify'
 
 import { usePlayers } from '../context/PlayersContext'
@@ -762,9 +763,9 @@ export default function Plantel() {
 
                           <div className="min-w-0">
 
-                            <p className="font-medium text-white truncate">
+                            <Link to={`/atletas/${player.id}`} className="block font-medium text-white truncate hover:text-pitch-300">
                               {player.name}
-                            </p>
+                            </Link>
 
                             {docCount >
                               0 && (
@@ -998,9 +999,9 @@ export default function Plantel() {
 
                     <div className="min-w-0 flex-1">
 
-                      <h3 className="font-semibold text-white truncate">
+                      <Link to={`/atletas/${player.id}`} className="block font-semibold text-white truncate hover:text-pitch-300">
                         {player.name}
-                      </h3>
+                      </Link>
 
                       <p className="text-xs text-gray-500 mt-0.5">
                         {player.primary_position ||

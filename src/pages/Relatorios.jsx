@@ -9,6 +9,7 @@ import {
   exportLineupPDF,
 } from '../utils/export'
 import { FileText, FileSpreadsheet } from 'lucide-react'
+import MultidisciplinaryReports from '../components/reports/MultidisciplinaryReports'
 
 export default function Relatorios() {
   const { players } = usePlayers()
@@ -57,6 +58,8 @@ export default function Relatorios() {
           {selectedPlantel?.name || 'plantel'}
         </p>
       </header>
+
+      <MultidisciplinaryReports />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <button
