@@ -1,4 +1,11 @@
 # Evita que o projeto Supabase (plano gratuito) seja pausado por inatividade.
+# Chama a função pública ping() (a partir da v4 as tabelas exigem login).
+# O Supabase pausa projetos gratuitos após ~7 dias sem acesso; esta rotina faz
+# uma consulta leve a cada 3 dias.
+#
+# Configure em GitHub > Settings > Secrets and variables > Actions:
+#   SUPABASE_URL       (ex.: https://xxxx.supabase.co)
+#   SUPABASE_ANON_KEY  (chave anon pública)
 name: Supabase keep-alive
 
 on:
@@ -16,7 +23,8 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           status=$(curl -s -o /dev/null -w "%{http_code}" \
-            "$SUPABASE_URL/rest/v1/plantels?select=id&limit=1" \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "Content-Type: application/json" -d '{}' \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY")
           echo "HTTP $status"
